@@ -31,11 +31,14 @@ def _setup_db(tmp_path: Path) -> None:
     """在临时目录创建带数据的数据库"""
     db_dir = tmp_path / ".ielts-buddy"
     db_dir.mkdir(parents=True, exist_ok=True)
-    db_path = db_dir / "data.db"
+    # v3 起 CLI 与 Web 共用 ``ielts_buddy.db``（老名字 data.db 仍留作
+    # fallback 缓存，但已经不是默认读的那个了）
+    db_path = db_dir / "ielts_buddy.db"
     conn = sqlite3.connect(str(db_path))
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS learning_records (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL DEFAULT 1,
             word TEXT UNIQUE NOT NULL,
             word_data TEXT NOT NULL,
             memory_level INTEGER DEFAULT 0,
@@ -55,10 +58,10 @@ def _setup_db(tmp_path: Path) -> None:
                             "phonetic": "/test/", "pos": "n."}, ensure_ascii=False)
     conn.execute(
         """INSERT INTO learning_records
-           (word, word_data, memory_level, next_review, learn_count,
+           (user_id, word, word_data, memory_level, next_review, learn_count,
             correct_count, wrong_count, first_learned, last_reviewed)
-           VALUES (?, ?, 1, '2099-01-01', 1, 1, 0, ?, ?)""",
-        ("test", word_data, now, now),
+           VALUES (?, ?, ?, 1, '2099-01-01', 1, 1, 0, ?, ?)""",
+        (1, "test", word_data, now, now),
     )
     conn.commit()
     conn.close()

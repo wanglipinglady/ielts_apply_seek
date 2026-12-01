@@ -47,13 +47,16 @@ def _mock_grok_response() -> dict:
 
 
 def _make_subprocess_result(data: dict, returncode: int = 0) -> MagicMock:
-    """构造 subprocess.run 的 mock 返回值"""
+    """构造 grading_service._call_grok 期望的 Popen.communicate 返回值。
+
+    grading_service 走 subprocess.Popen + communicate(input=...)，
+    返回 (stdout, stderr) 元组；returncode 在 Popen 实例上。
+    """
     content = json.dumps(data, ensure_ascii=False)
     outer = json.dumps({"content": content, "model": "test", "usage": {}})
     mock = MagicMock()
     mock.returncode = returncode
-    mock.stdout = outer
-    mock.stderr = ""
+    mock.communicate.return_value = (outer, "")
     return mock
 
 
@@ -186,14 +189,14 @@ class TestParseResult:
 
 class TestCallGrok:
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_call_grok_success(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
         result = grading_service._call_grok("test prompt")
         assert result["overall_score"] == 6.5
         mock_run.assert_called_once()
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_call_grok_with_markdown_wrapper(self, mock_run, grading_service: GradingService):
         """grok 返回内容被 markdown 代码块包裹"""
         data = _mock_grok_response()
@@ -201,25 +204,23 @@ class TestCallGrok:
         outer = json.dumps({"content": content, "model": "test", "usage": {}})
         mock = MagicMock()
         mock.returncode = 0
-        mock.stdout = outer
-        mock.stderr = ""
+        mock.communicate.return_value = (outer, "")
         mock_run.return_value = mock
 
         result = grading_service._call_grok("test")
         assert result["overall_score"] == 6.5
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_call_grok_error(self, mock_run, grading_service: GradingService):
         mock = MagicMock()
         mock.returncode = 1
-        mock.stderr = "API error"
-        mock.stdout = ""
+        mock.communicate.return_value = ("", "API error")
         mock_run.return_value = mock
 
         with pytest.raises(RuntimeError, match="grok.py 返回错误"):
             grading_service._call_grok("test")
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_call_grok_timeout(self, mock_run, grading_service: GradingService):
         import subprocess
         mock_run.side_effect = subprocess.TimeoutExpired(cmd="test", timeout=120)
@@ -227,12 +228,11 @@ class TestCallGrok:
         with pytest.raises(RuntimeError, match="LLM 调用失败"):
             grading_service._call_grok("test")
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_call_grok_invalid_json(self, mock_run, grading_service: GradingService):
         mock = MagicMock()
         mock.returncode = 0
-        mock.stdout = "not json"
-        mock.stderr = ""
+        mock.communicate.return_value = ("not json", "")
         mock_run.return_value = mock
 
         with pytest.raises(RuntimeError, match="LLM 调用失败"):
@@ -243,7 +243,7 @@ class TestCallGrok:
 
 class TestGradeEssay:
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_grade_essay_success(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
 
@@ -252,14 +252,14 @@ class TestGradeEssay:
         assert result.essay_text == "My essay about education"
         assert result.topic == "Education topic"
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_grade_essay_no_topic(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
 
         result = grading_service.grade_essay("My essay")
         assert result.topic == ""
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_grade_essay_saves_history(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
 
@@ -269,12 +269,11 @@ class TestGradeEssay:
         history = grading_service.get_history()
         assert len(history) == 2
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_grade_essay_failure(self, mock_run, grading_service: GradingService):
         mock = MagicMock()
         mock.returncode = 1
-        mock.stderr = "error"
-        mock.stdout = ""
+        mock.communicate.return_value = ("", "error")
         mock_run.return_value = mock
 
         with pytest.raises(RuntimeError):
@@ -289,7 +288,7 @@ class TestGradeHistory:
         assert grading_service.get_history() == []
         assert grading_service.get_history_count() == 0
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_history_order(self, mock_run, grading_service: GradingService):
         """历史记录按时间倒序"""
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
@@ -303,7 +302,7 @@ class TestGradeHistory:
         assert history[0].essay_text == "Essay 2"
         assert history[1].essay_text == "Essay 1"
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_history_limit(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
 
@@ -313,7 +312,7 @@ class TestGradeHistory:
         history = grading_service.get_history(limit=3)
         assert len(history) == 3
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_history_count(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
 
@@ -322,7 +321,7 @@ class TestGradeHistory:
 
         assert grading_service.get_history_count() == 3
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_average_score(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
 
@@ -402,7 +401,7 @@ class TestTaskType:
         with pytest.raises(ValueError, match="无效的 task_type"):
             grading_service.grade_essay("text", task_type="invalid")
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_grade_essay_task1_academic(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
         result = grading_service.grade_essay("My report", task_type="task1_academic")
@@ -411,13 +410,13 @@ class TestTaskType:
         call_args = mock_run.call_args[0][0]
         assert "-s" in call_args
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_grade_essay_task1_general(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
         result = grading_service.grade_essay("Dear Sir", task_type="task1_general")
         assert result.task_type == "task1_general"
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_task_type_saved_in_history(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
         grading_service.grade_essay("report", task_type="task1_academic")
@@ -680,7 +679,7 @@ class TestErrorStats:
     def test_get_error_stats_empty(self, grading_service: GradingService):
         assert grading_service.get_error_stats() == {}
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_get_error_stats_aggregated(self, mock_run, grading_service: GradingService):
         """多次批改的错误类型应正确聚合"""
         data = _mock_grok_response_with_annotations()
@@ -695,7 +694,7 @@ class TestErrorStats:
         assert stats["vocabulary"] == 2
         assert stats["coherence"] == 2
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_error_stats_no_annotations(self, mock_run, grading_service: GradingService):
         """无标注的批改不影响统计"""
         mock_run.return_value = _make_subprocess_result(_mock_grok_response())
@@ -705,7 +704,7 @@ class TestErrorStats:
     def test_get_error_trend_empty(self, grading_service: GradingService):
         assert grading_service.get_error_trend() == []
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_get_error_trend(self, mock_run, grading_service: GradingService):
         data = _mock_grok_response_with_annotations()
         mock_run.return_value = _make_subprocess_result(data)
@@ -720,7 +719,7 @@ class TestErrorStats:
         assert trend[0]["error_summary"] == {"grammar": 1, "vocabulary": 1, "coherence": 1}
         assert "graded_at" in trend[0]
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_get_error_trend_limit(self, mock_run, grading_service: GradingService):
         mock_run.return_value = _make_subprocess_result(_mock_grok_response_with_annotations())
         for i in range(5):
@@ -729,7 +728,7 @@ class TestErrorStats:
         trend = grading_service.get_error_trend(limit=3)
         assert len(trend) == 3
 
-    @patch("ielts_buddy.services.grading_service.subprocess.run")
+    @patch("ielts_buddy.services.grading_service.subprocess.Popen")
     def test_error_summary_persisted_in_column(self, mock_run, grading_service: GradingService):
         """error_summary_json 列应正确存储"""
         mock_run.return_value = _make_subprocess_result(_mock_grok_response_with_annotations())

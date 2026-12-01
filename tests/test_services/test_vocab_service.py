@@ -707,14 +707,20 @@ class TestCLISourceFlag:
 
     def test_random_master_source(self, runner):
         from ielts_buddy.cli import cli
-        result = runner.invoke(cli, ["vocab", "random", "-n", "3", "-s", "master"])
+        # --no-learn：纯展示模式。默认的"认识/不认识"学习模式需要登录，
+        # 未登录时会直接打印提示并返回，测不到词库来源标签。
+        result = runner.invoke(
+            cli, ["vocab", "random", "-n", "3", "-s", "master", "--no-learn"]
+        )
         assert result.exit_code == 0
         assert "随机单词" in result.output
         assert "大词库" in result.output
 
     def test_random_curated_source(self, runner):
         from ielts_buddy.cli import cli
-        result = runner.invoke(cli, ["vocab", "random", "-n", "3", "-s", "curated"])
+        result = runner.invoke(
+            cli, ["vocab", "random", "-n", "3", "-s", "curated", "--no-learn"]
+        )
         assert result.exit_code == 0
         assert "精选" in result.output
 
@@ -745,7 +751,7 @@ class TestCLISourceFlag:
 
     def test_default_source_is_master(self, runner):
         from ielts_buddy.cli import cli
-        result = runner.invoke(cli, ["vocab", "random", "-n", "2"])
+        result = runner.invoke(cli, ["vocab", "random", "-n", "2", "--no-learn"])
         assert result.exit_code == 0
         assert "大词库" in result.output
 

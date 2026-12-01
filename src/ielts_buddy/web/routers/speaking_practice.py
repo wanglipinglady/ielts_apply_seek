@@ -199,10 +199,13 @@ async def api_submit_practice(
     topic_id: Annotated[int, Form(ge=0)],
     topic_name: Annotated[str, Form(min_length=1, max_length=128)],
     question: Annotated[str, Form(min_length=1)],
+    # 必填文件：不能写 `= ...`（Ellipsis 默认值会让缺文件时的校验错误
+    # 变成 500；不写默认值才是 FastAPI 标准的 422）。
+    # 必须放在有默认值的参数**之前**（Python 语法要求）。
+    audio: Annotated[UploadFile, File()],
     actual_duration_sec: Annotated[float, Form(ge=0.0, le=180.0)] = 0.0,
     vocab_hints: Annotated[str, Form()] = "",        # 逗号分隔
     sample_answer: Annotated[str, Form()] = "",
-    audio: Annotated[UploadFile, File()] = ...,     # 必填
 ) -> SubmitResponse:
     """完整流水线:音频 → 转写 → 评分 → 错词回收。
     

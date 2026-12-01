@@ -217,7 +217,8 @@ class TestLogin:
         assert config.get("database.user_id") == 1
         # 配置文件也应持久化
         assert config.path.exists()
-        import tomllib
+        # tomllib 是 3.11+ 标准库；3.10 走 config.py 里的 tomli 回退
+        from ielts_buddy.core.config import tomllib
         with open(config.path, "rb") as f:
             saved = tomllib.load(f)
         assert saved["database"]["user_id"] == 1

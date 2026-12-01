@@ -208,7 +208,7 @@ class GradingService:
         # 使用当前 venv/script 解释器（避免依赖系统 PATH 中的 python3）
         python_cmd = sys.executable
         try:
-            # 通过 stdin 传递 prompt（避免命令行长度限制）
+            # 通过 stdin 传递 prompt（避免命令行参数限制）
             process = subprocess.Popen(
                 [python_cmd, GROK_PATH, "-", "-s", sp, "--json"],
                 stdin=subprocess.PIPE,
@@ -217,17 +217,21 @@ class GradingService:
                 text=True,
             )
             stdout, stderr = process.communicate(input=prompt, timeout=120)
-            
+
             if process.returncode != 0:
                 raise RuntimeError(f"grok.py 返回错误: {stderr}")
-            
+
             if not stdout.strip():
                 raise RuntimeError(f"grok.py 返回空输出. stderr: {stderr}")
-            
+
             # 调试：打印原始输出
             print(f"DEBUG stdout: {stdout[:200]}...", file=sys.stderr)
 
-            outer = json.loads(stdout)
+            try:
+                outer = json.loads(stdout)
+            except json.JSONDecodeError as e:
+                # grok.py 自己没吐出合法 JSON（不是模型返回内容的问题）
+                raise RuntimeError(f"LLM 调用失败: {e}") from e
             content = outer.get("content", "")
             # 去掉 AI 的思考过程标签
             content = re.sub(r'<think>.*?</think>', '', content, flags=re.DOTALL).strip()

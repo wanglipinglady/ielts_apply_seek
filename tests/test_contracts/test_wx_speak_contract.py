@@ -26,20 +26,29 @@ def test_wx_speak_history_contract(client, auth_headers):
 
 
 def test_wx_speak_record_detail_route_exists(client, auth_headers):
-    res = client.get("/api/wx/speak/practice/1", headers=auth_headers)
-    assert res.status_code != 404
+    """详情路由必须注册。
+
+    路由是 ``GET /api/wx/speak/practice/{record_id}``。请求一个不存在的
+    record_id 返回 404（"记录不存在"）是**正确**行为，所以这里不能用
+    404 区分"路由没注册"和"记录不存在"——两者都是 404。
+
+    改为直接查 app 的路由表，确认该路径确实被注册了。
+    """
+    from ielts_buddy.web.routers import wx_speak
+
+    paths = {getattr(r, "path", None) for r in wx_speak.router.routes}
+    assert "/api/wx/speak/practice/{record_id}" in paths
 
 
 def test_wx_speak_endpoints_all_exist(client, auth_headers):
-    endpoints = [
-        ("POST", "/api/wx/speak/practice/start"),
-        ("POST", "/api/wx/speak/practice/submit"),
-        ("GET", "/api/wx/speak/practice/history"),
-        ("GET", "/api/wx/speak/practice/1"),
-    ]
-    for method, url in endpoints:
-        if method == "GET":
-            r = client.get(url, headers=auth_headers)
-        else:
-            r = client.post(url, headers=auth_headers, data={})
-        assert r.status_code != 404
+    from ielts_buddy.web.routers import wx_speak
+
+    paths = {getattr(r, "path", None) for r in wx_speak.router.routes}
+    expected = {
+        "/api/wx/speak/practice/start",
+        "/api/wx/speak/practice/submit",
+        "/api/wx/speak/practice/history",
+        "/api/wx/speak/practice/{record_id}",
+    }
+    missing = expected - paths
+    assert not missing, f"缺少路由: {missing}; 实际: {sorted(p for p in paths if p)}"

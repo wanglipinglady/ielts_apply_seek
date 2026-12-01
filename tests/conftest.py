@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,30 @@ from ielts_buddy.core.models import Word
 from ielts_buddy.services.review_service import ReviewService
 from ielts_buddy.services.stats_service import StatsService
 from ielts_buddy.services.vocab_service import VocabService
+
+
+# =============================================================
+# 测试会话必须与生产数据完全隔离
+# ------------------------------------------------------------
+# 背景（2026-11-19）：
+#   core/config.py 的 DEFAULT_CONFIG 曾经把 general.mode 默认成 "online"，
+#   于是任何没显式指定 mode 的进程都会直连生产 MySQL
+#   （118.190.148.121 / ietls_learn_online）。pytest 就是这样一个进程——
+#   也就是说，跑一次测试会把测试数据写进生产库。
+#
+#   即使把默认值改回 "local"，开发者本机 ~/.ielts-buddy/config.toml 里的
+#   mode = "online" 仍会覆盖默认值（get_mode 的优先级是
+#  IELTS_BUDDY_MODE > config.toml > 默认值）。所以这里在 conftest 被 import
+#   时（早于任何测试模块的 import）强制锁死 local，保证测试结果与运行者
+#   的本地配置无关。
+#
+#   确实需要连真实 MySQL 的用例（tests/test_repositories/test_mysql_repo.py
+#   等）自行显式传 mode="online"，不受此限制。
+# =============================================================
+
+os.environ["IELTS_BUDDY_MODE"] = "local"
+# 清掉可能指向生产的 MYSQL_URL，local 模式下不会被用到
+os.environ.pop("MYSQL_URL", None)
 
 
 @pytest.fixture

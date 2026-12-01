@@ -12,6 +12,29 @@ import importlib
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _restore_web_config():
+    """用例结束后把 web.config 恢复到测试环境（dev）。
+
+    web.config 的常量（JWT_SECRET / WECHAT_DEV_ALLOW_MOCK / COOKIE_SECURE …）
+    是 import 期算好的模块级变量。``importlib.reload`` 会**原地**替换它们，
+    本文件为了测 prod 行为必须 reload 成 prod；如果不还原，
+    后面跑的用例会继承 prod 配置——典型症状是 dev-mock-login 被禁用
+    （403 MOCK_DISABLED），让 tests/test_contracts/test_wx_pc_account.py
+    在单跑时通过、全量跑时失败。
+    """
+    import ielts_buddy.web.config as config
+
+    yield
+
+    # 还原环境变量后 reload 一次，模块常量就回到 dev 状态
+    import os
+
+    os.environ["IELTS_BUDDY_ENV"] = "dev"
+    os.environ.setdefault("IELTS_BUDDY_JWT_SECRET", "test-secret-" + "x" * 32)
+    importlib.reload(config)
+
+
 def _reload_config(monkeypatch, key: str):
     """用给定 key 重载 web.config，返回重载后的 config 模块。
 

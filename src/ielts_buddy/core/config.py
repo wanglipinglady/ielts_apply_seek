@@ -24,11 +24,19 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "general": {
         "daily_count": 50,
         "default_band": 7,
-        # v3：默认 online（远程 MySQL）。
-        # 启动时尝试连接 MySQL；不通则降级到本地 SQLite（ielts_buddy.db）。
+        # 默认 local（本地 SQLite），不主动连远程 MySQL。
+        #
+        # 为什么不是 online（2026-11-19 修正）：
+        #   v3 当初改成 online 是为了"开箱即用连云端"，代价是任何没有显式
+        #   指定 mode 的进程都会直连生产 MySQL（118.190.148.121）——
+        #   包括 pytest、一次性脚本、CI。测试因此会往生产库写数据。
+        #   现在改成"默认 local + 显式开启才 online"：
+        #   - CLI 要连云端：`ib --mode online ...` 或 export IELTS_BUDDY_MODE=online
+        #   - 生产 Web 服务不受影响：它读的是 web/config.py 的
+        #     IELTS_BUDDY_WEB_DB_MODE（线上为 online），与这里的 mode 无关
         # - "local":  本地 SQLite（强制，不连 MySQL）
-        # - "online": 远端 MySQL（默认；连不上时自动降级）
-        "mode": "online",
+        # - "online": 远端 MySQL（需显式开启；连不上时自动降级）
+        "mode": "local",
     },
     "database": {
         # W4 阶段：MySQL 连接信息

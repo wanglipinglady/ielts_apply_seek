@@ -28,32 +28,68 @@ def email_service() -> EmailService:
 
 @pytest.fixture
 def sample_email_data() -> dict:
-    """测试用邮件数据"""
+    """测试用邮件数据。
+
+    字段必须与 ``EmailService._gather_data()`` 的返回结构、以及
+    ``templates/daily_email.html`` 用到的变量保持一致：
+
+    - ``day_num`` / ``total_words`` / ``cumulative_words`` / ``date``
+      —— 头部与统计条
+    - ``word_groups`` —— 按 Band 分组的词卡（word/phonetic/pos/meaning/topic/example）
+    - ``study_tip`` —— 底部学习建议
+    """
     return {
-        "date": "2026-03-06",
-        "yesterday": {"new_words": 15, "reviewed_words": 30},
-        "total": {
-            "total_words": 100,
-            "total_reviews": 500,
-            "total_correct": 400,
-            "total_wrong": 100,
-            "accuracy": 0.8,
-            "mastered": 25,
-        },
-        "streak": {"current": 7, "max": 14},
-        "due_words": [
-            {"word": "contribute", "phonetic": "/kənˈtrɪbjuːt/", "meaning": "贡献，促成", "memory_level": 2},
-            {"word": "analyze", "phonetic": "/ˈænəlaɪz/", "meaning": "分析", "memory_level": 1},
+        "date": "2026年03月06日",
+        "day_num": 7,
+        "total_words": 4,
+        "cumulative_words": 104,
+        "word_groups": [
+            {
+                "band": 7,
+                "label": "核心词汇",
+                "words": [
+                    {
+                        "word": "contribute",
+                        "phonetic": "/kənˈtrɪbjuːt/",
+                        "pos": "v.",
+                        "meaning": "贡献，促成",
+                        "topic": "society",
+                        "example": "Everyone can contribute to the project.",
+                    },
+                    {
+                        "word": "analyze",
+                        "phonetic": "/ˈænəlaɪz/",
+                        "pos": "v.",
+                        "meaning": "分析",
+                        "topic": "education",
+                        "example": "We need to analyze the data.",
+                    },
+                ],
+            },
+            {
+                "band": 8,
+                "label": "高阶词汇",
+                "words": [
+                    {
+                        "word": "phenomenon",
+                        "phonetic": "/fɪˈnɒmɪnən/",
+                        "pos": "n.",
+                        "meaning": "现象",
+                        "topic": "science",
+                        "example": "This phenomenon occurs worldwide.",
+                    },
+                    {
+                        "word": "emphasize",
+                        "phonetic": "/ˈemfəsaɪz/",
+                        "pos": "v.",
+                        "meaning": "强调",
+                        "topic": "education",
+                        "example": "The teacher emphasized the key point.",
+                    },
+                ],
+            },
         ],
-        "recommended_words": [
-            {"word": "phenomenon", "phonetic": "/fɪˈnɒmɪnən/", "meaning": "现象", "band": 7},
-            {"word": "emphasize", "phonetic": "/ˈemfəsaɪz/", "meaning": "强调", "band": 6},
-        ],
-        "band_progress": [
-            {"band": 5, "total": 131, "mastered": 50, "ratio": 0.382},
-            {"band": 6, "total": 80, "mastered": 20, "ratio": 0.25},
-            {"band": 7, "total": 115, "mastered": 5, "ratio": 0.043},
-        ],
+        "study_tip": "重点记忆 Band 8-9 的高分词汇。",
     }
 
 
@@ -85,37 +121,38 @@ class TestGenerateDailyEmail:
     def test_contains_date(self, email_service: EmailService, sample_email_data: dict):
         """HTML 应包含日期"""
         html = email_service.generate_daily_email(data=sample_email_data)
-        assert "2026-03-06" in html
+        assert "2026年03月06日" in html
 
-    def test_contains_yesterday_stats(self, email_service: EmailService, sample_email_data: dict):
-        """HTML 应包含昨日学习数据"""
+    def test_contains_day_num_and_counts(self, email_service: EmailService, sample_email_data: dict):
+        """HTML 应包含累计天数与词数统计"""
         html = email_service.generate_daily_email(data=sample_email_data)
-        assert "15" in html  # new_words
-        assert "30" in html  # reviewed_words
+        assert "Day 7" in html  # day_num
+        assert "104" in html  # cumulative_words
 
-    def test_contains_due_words(self, email_service: EmailService, sample_email_data: dict):
-        """HTML 应包含待复习单词"""
+    def test_contains_word_groups(self, email_service: EmailService, sample_email_data: dict):
+        """HTML 应包含按 Band 分组的词卡"""
         html = email_service.generate_daily_email(data=sample_email_data)
         assert "contribute" in html
         assert "analyze" in html
 
-    def test_contains_recommended_words(self, email_service: EmailService, sample_email_data: dict):
-        """HTML 应包含推荐新词"""
+    def test_contains_all_words(self, email_service: EmailService, sample_email_data: dict):
+        """HTML 应包含所有 Band 组的词"""
         html = email_service.generate_daily_email(data=sample_email_data)
         assert "phenomenon" in html
         assert "emphasize" in html
 
-    def test_contains_band_progress(self, email_service: EmailService, sample_email_data: dict):
-        """HTML 应包含 Band 进度"""
+    def test_contains_band_labels(self, email_service: EmailService, sample_email_data: dict):
+        """HTML 应包含 Band 分组标题"""
         html = email_service.generate_daily_email(data=sample_email_data)
-        assert "Band 5" in html
-        assert "Band 6" in html
         assert "Band 7" in html
+        assert "Band 8" in html
+        assert "核心词汇" in html
+        assert "高阶词汇" in html
 
-    def test_contains_streak(self, email_service: EmailService, sample_email_data: dict):
-        """HTML 应包含连续学习天数"""
+    def test_contains_study_tip(self, email_service: EmailService, sample_email_data: dict):
+        """HTML 应包含学习建议"""
         html = email_service.generate_daily_email(data=sample_email_data)
-        assert "7" in html  # current streak
+        assert "重点记忆 Band 8-9 的高分词汇" in html
 
     def test_html_structure(self, email_service: EmailService, sample_email_data: dict):
         """HTML 应包含基本结构标签"""
@@ -125,23 +162,13 @@ class TestGenerateDailyEmail:
         assert "<body>" in html
         assert "</html>" in html
 
-    def test_empty_due_words(self, email_service: EmailService, sample_email_data: dict):
-        """无待复习时应显示提示信息"""
-        sample_email_data["due_words"] = []
+    def test_empty_word_groups(self, email_service: EmailService, sample_email_data: dict):
+        """无词时不应渲染任何词卡，但页面结构完整"""
+        sample_email_data["word_groups"] = []
+        sample_email_data["total_words"] = 0
         html = email_service.generate_daily_email(data=sample_email_data)
-        assert "暂无待复习单词" in html
-
-    def test_empty_recommended(self, email_service: EmailService, sample_email_data: dict):
-        """无推荐词时应显示提示"""
-        sample_email_data["recommended_words"] = []
-        html = email_service.generate_daily_email(data=sample_email_data)
-        assert "今日无新词推荐" in html
-
-    def test_no_streak(self, email_service: EmailService, sample_email_data: dict):
-        """无连续学习时不显示 streak badge"""
-        sample_email_data["streak"]["current"] = 0
-        html = email_service.generate_daily_email(data=sample_email_data)
-        assert "连续学习" not in html
+        assert "contribute" not in html
+        assert "<html" in html
 
     def test_auto_gather_data(self, email_service: EmailService):
         """不传 data 时应自动收集数据"""

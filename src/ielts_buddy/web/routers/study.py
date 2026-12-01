@@ -63,14 +63,26 @@ def _pick_new_word(
 
 
 def _pick_due_word(container, user_id: int) -> Optional[Word]:
-    """从待复习队列选一题。"""
+    """从待复习队列选一题。
+
+    注意：``get_due_words()`` 的两个 Repository 实现（SQLite / MySQL）
+    返回的 ``word_data`` 已经是 ``Word`` 对象，不是 JSON 字符串。
+    这里不能再 ``json.loads()``——那会让复习页永远显示"今日复习已完成"，
+    即使队列里确实有待复习的词。
+    """
     words = container.learning.get_due_words(user_id, limit=1)
     if not words:
         return None
     try:
-        word_data = json.loads(words[0]["word_data"])
-        return Word(**word_data)
-    except (json.JSONDecodeError, KeyError, TypeError):
+        raw = words[0]["word_data"]
+        if isinstance(raw, Word):
+            return raw
+        if isinstance(raw, str):
+            return Word(**json.loads(raw))
+        if isinstance(raw, dict):
+            return Word(**raw)
+        return None
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
         return None
 
 
@@ -129,7 +141,9 @@ def page_study_review(
         "word": w,
         "mode": "review",
         "due_count": _due_count(container, user.id),
-        "empty_msg": None if w else "暂无待复习单词 🎉",
+        # empty_msg 传 None，让 partial 走 mode=="review" 分支渲染
+        # "今日复习已完成 🎉"（partials/_study_card.html）
+        "empty_msg": None,
         "request": request,
     }
     return _get_templates(request).TemplateResponse(

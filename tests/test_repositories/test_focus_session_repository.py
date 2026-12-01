@@ -209,7 +209,15 @@ class TestGetHistory:
 
 class TestTodaySummary:
     def test_today_summary_counts_today_only(self, repo, container):
-        today_sid = repo.start_session(1, _make_session(started_at="2026-08-23T10:00:00"))
+        # 用真实的今天 / 昨天，而不是写死日期——写死会让这个用例在
+        # 特定日期之后自动失效（它 2026-08-24 起就一直失败）。
+        today = datetime.now().date()
+        today_str = today.isoformat()
+        yesterday_str = (today - timedelta(days=1)).isoformat()
+
+        today_sid = repo.start_session(
+            1, _make_session(started_at=f"{today_str}T10:00:00")
+        )
         repo.complete_session(1, today_sid, duration_sec=1500, interrupted=False, note="")
 
         # 昨天一行（手工造）
@@ -218,7 +226,12 @@ class TestTodaySummary:
             "(user_id, activity, planned_sec, duration_sec, interrupted, "
             " started_at, ended_at, created_at) "
             "VALUES (1, 'vocab', 1500, 1500, 0, "
-            " '2026-08-22T10:00:00', '2026-08-22T10:25:00', '2026-08-22T10:00:00')"
+            " ?, ?, ?)",
+            (
+                f"{yesterday_str}T10:00:00",
+                f"{yesterday_str}T10:25:00",
+                f"{yesterday_str}T10:00:00",
+            ),
         )
         container._conn.commit()
 

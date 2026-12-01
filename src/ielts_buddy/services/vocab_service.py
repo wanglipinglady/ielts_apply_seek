@@ -306,6 +306,7 @@ class VocabService:
                 pass  # 缓存写入失败不影响使用
 
         self._loaded_bands = {w.band for w in self._words}
+        self._source = "master"
         self._invalidate_indexes()
 
     def load_custom(self, path: Path) -> None:

@@ -121,7 +121,8 @@ class TestAuthLogin:
         # config 应被写
         config_path = home / "config.toml"
         assert config_path.exists()
-        import tomllib
+        # tomllib 是 3.11+ 标准库；3.10 走 config.py 里的 tomli 回退
+        from ielts_buddy.core.config import tomllib
         with open(config_path, "rb") as f:
             cfg = tomllib.load(f)
         # 本地模式 user_repo.get_or_create 固定返回 1
